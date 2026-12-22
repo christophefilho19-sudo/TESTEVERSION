@@ -289,6 +289,14 @@ drawTile(16,c=>{ fillPal(c,['#a2824e','#b8945f'],16); c.fillStyle='#4a2f15'; c.f
 drawTile(17,c=>fillPal(c,['#dcd69e','#d2cb92','#e4dea8'],17));
 drawTile(18,c=>fillPal(c,['#140c1f','#201330','#341c52'],18));
 drawTile(19,c=>fillPal(c,['#6200ea','#9c4dcc','#4a148c'],19));
+/* Slot 30 CORRIGIDO: Topo e base sólidos do tronco da árvore (com anéis de madeira) */
+drawTile(30,c=>{
+  c.fillStyle='#58452c'; c.fillRect(0,0,16,16);
+  c.fillStyle='#b8945f'; c.fillRect(2,2,12,12);
+  c.fillStyle='#8b6b3e'; c.fillRect(4,4,8,8);
+  c.fillStyle='#b8945f'; c.fillRect(5,5,6,6);
+  c.fillStyle='#6b5336'; c.fillRect(7,7,2,2);
+});
 drawTile(33,c=>fillPal(c,['#6e2121','#5c1a1a','#802828'],33));
 drawTile(34,c=>fillPal(c,['#ff5722','#ff9800','#e64a19'],34));
 drawTile(38,c=>{ fillPal(c,['#2e5c54','#3b7368','#dcd69e'],38); c.fillStyle='#112b26'; c.fillRect(3,3,10,10); });
@@ -340,7 +348,6 @@ const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,0.1,360); sce
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));
 
-/* Sombras nítidas DE BLOCOS (BasicShadowMap = borda quadrada estilo Minecraft) */
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.BasicShadowMap;
 document.body.prepend(renderer.domElement);
@@ -382,7 +389,7 @@ let saveState={deltas:{},netherDeltas:{},endDeltas:{},pos:null,hotbar:null,inv:n
 try{ const r=localStorage.getItem(SAVE_KEY); if(r) saveState=Object.assign(saveState,JSON.parse(r)); }catch(e){}
 let deltas=saveState.deltas||{}, netherDeltas=saveState.netherDeltas||{}, endDeltas=saveState.endDeltas||{};
 if(saveState.seed) WORLD_SEED=saveState.seed;
-const overChunks=new Map(), netherChunks=new Map(), endChunks=new Map();
+const overChunks=new Map(), netherChunks=new Map(), endChunks=new Map(), spawnedAnimalChunks=new Set();
 const activeChunks=()=>currentDim==='nether'?netherChunks:currentDim==='end'?endChunks:overChunks;
 const activeDeltas=()=>currentDim==='nether'?netherDeltas:currentDim==='end'?endDeltas:deltas;
 
@@ -531,21 +538,37 @@ function buildChunkMesh(cx,cz,isFar=false){
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(u,2)); g.setIndex(i); g.computeVertexNormals();
     const m=new THREE.Mesh(g,mat); m.castShadow=cast; m.receiveShadow=recv; scene.add(m); return m;
   };
-  /* Todos os blocos próximos projetam e recebem sombra de bloco */
   c.mesh=makeM(pos,uv,idx,solidMat,!isFar&&currentDim==='overworld',true);
   if(!isFar) c.gMesh=makeM(gpos,guv,gidx,glassMat,false,false);
   c.wMesh=makeM(wpos,wuv,widx,waterMat,false,true);
   c.pMesh=makeM(ppos,puv,pidx,portalMat,false,false);
 }
+function spawnChunkAnimals(cx,cz){
+  if(currentDim!=='overworld') return;
+  const k=`${cx},${cz}`; if(spawnedAnimalChunks.has(k)) return;
+  spawnedAnimalChunks.add(k);
+  /* 3 vacas ou ovelhas por chunk na superfície do Overworld (nunca em cavernas/água) */
+  let spawned=0;
+  for(let tries=0; tries<18 && spawned<3; tries++){
+    const wx=cx*CH+Math.floor(Math.random()*CH), wz=cz*CH+Math.floor(Math.random()*CH);
+    const wy=surfaceSpawnY(wx,wz);
+    if(wy>0){
+      if(Math.random()<0.5) spawnCow(wx+0.5,wy,wz+0.5);
+      else spawnSheep(wx+0.5,wy,wz+0.5);
+      spawned++;
+    }
+  }
+}
 function updateChunks(px,pz){
   const cmap=activeChunks(), pcx=Math.floor(px/CH), pcz=Math.floor(pz/CH);
   for(let dx=-renderDist;dx<=renderDist;dx++)for(let dz=-renderDist;dz<=renderDist;dz++){
-    const k=`${pcx+dx},${pcz+dz}`, isFar=Math.max(Math.abs(dx),Math.abs(dz))>=2;
+    const cx=pcx+dx, cz=pcz+dz, k=`${cx},${cz}`, isFar=Math.max(Math.abs(dx),Math.abs(dz))>=2;
     if(!cmap.has(k)){
       const data=new Uint8Array(CH*CH*MAX_Y);
-      for(let lx=0;lx<CH;lx++)for(let lz=0;lz<CH;lz++)for(let y=0;y<MAX_Y;y++) data[lx+lz*CH+y*CH*CH]=genBlock((pcx+dx)*CH+lx,y,(pcz+dz)*CH+lz);
-      cmap.set(k,{data,mesh:null,gMesh:null,wMesh:null,pMesh:null,isFar}); buildChunkMesh(pcx+dx,pcz+dz,isFar);
-    } else { const c=cmap.get(k); showChunk(c); if(c.isFar!==isFar) buildChunkMesh(pcx+dx,pcz+dz,isFar); }
+      for(let lx=0;lx<CH;lx++)for(let lz=0;lz<CH;lz++)for(let y=0;y<MAX_Y;y++) data[lx+lz*CH+y*CH*CH]=genBlock(cx*CH+lx,y,cz*CH+lz);
+      cmap.set(k,{data,mesh:null,gMesh:null,wMesh:null,pMesh:null,isFar}); buildChunkMesh(cx,cz,isFar);
+      spawnChunkAnimals(cx,cz);
+    } else { const c=cmap.get(k); showChunk(c); if(c.isFar!==isFar) buildChunkMesh(cx,cz,isFar); }
   }
   for(const [k,c] of cmap){
     const [cx,cz]=k.split(',').map(Number);
@@ -671,6 +694,19 @@ function makeSteveFaceTex(skinCol){
     x.fillStyle='#5c3824'; x.fillRect(2,6,4,1); x.fillRect(2,7,1,1); x.fillRect(5,7,1,1);
   });
 }
+function makeCuteFaceTex(bg,snout,eye,pupil){
+  return makeTex(8,8,x=>{
+    x.fillStyle=bg; x.fillRect(0,0,8,8);
+    x.fillStyle=eye; x.fillRect(1,3,2,1); x.fillRect(5,3,2,1);
+    x.fillStyle=pupil; x.fillRect(2,3,1,1); x.fillRect(5,3,1,1);
+    x.fillStyle=snout; x.fillRect(2,5,4,2);
+    x.fillStyle='#2a1f1b'; x.fillRect(2,5,1,1); x.fillRect(5,5,1,1);
+  });
+}
+const sheepFaceTex=makeCuteFaceTex('#e8cbb0','#f5a6b8','#ffffff','#111111');
+const cowFaceTex=makeCuteFaceTex('#4a3525','#d9b6a3','#ffffff','#111111');
+const cowBodyTex=makeTex(8,8,x=>{ x.fillStyle='#4a3525'; x.fillRect(0,0,8,8); x.fillStyle='#f0f0f0'; x.fillRect(1,1,3,2); x.fillRect(4,5,3,2); x.fillRect(6,1,2,3); });
+
 function createPlayerModel(skin=PLAYER_SKIN){
   const g=new THREE.Group();
   const skinMat=new THREE.MeshLambertMaterial({color:skin.skin||'#b88462'});
@@ -767,10 +803,26 @@ function spawnEnderman(x,y,z){
   mobs.push({type:'enderman',mesh:g,hp:10,hitT:0,angry:false,atkT:0,dir:Math.random()*6.28,walkT:0});
 }
 function spawnSheep(x,y,z){
-  const g=new THREE.Group(), w=new THREE.Mesh(new THREE.BoxGeometry(0.85,0.65,1.1),new THREE.MeshLambertMaterial({color:0xf4f4f0})); w.position.y=0.7; w.castShadow=true;
-  const h=new THREE.Mesh(new THREE.BoxGeometry(0.45,0.45,0.45),new THREE.MeshLambertMaterial({color:0xc8a98b})); h.position.set(0,0.9,0.65); h.castShadow=true;
-  g.add(w,h); g.position.set(x,y,z); scene.add(g);
+  const g=new THREE.Group();
+  const wMat=new THREE.MeshLambertMaterial({color:0xf4f4f0});
+  const hSide=new THREE.MeshLambertMaterial({color:0xe8cbb0});
+  const hFace=new THREE.MeshLambertMaterial({map:sheepFaceTex});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(0.85,0.65,1.1),wMat); body.position.y=0.72; body.castShadow=true;
+  const head=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.48,0.48),[hSide,hSide,wMat,hSide,hFace,hSide]); head.position.set(0,0.92,0.65); head.castShadow=true;
+  [[-0.25,-0.32],[0.25,-0.32],[-0.25,0.32],[0.25,0.32]].forEach(([lx,lz])=>{ const l=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.42,0.2),hSide); l.position.set(lx,0.21,lz); l.castShadow=true; g.add(l); });
+  g.add(body,head); g.position.set(x,y,z); scene.add(g);
   mobs.push({type:'sheep',mesh:g,hp:5,hitT:0,dir:Math.random()*6.28,walkT:0});
+}
+function spawnCow(x,y,z){
+  const g=new THREE.Group();
+  const bMat=new THREE.MeshLambertMaterial({map:cowBodyTex});
+  const hSide=new THREE.MeshLambertMaterial({color:0x4a3525});
+  const hFace=new THREE.MeshLambertMaterial({map:cowFaceTex});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(0.88,0.72,1.25),bMat); body.position.y=0.78; body.castShadow=true;
+  const head=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.5,0.46),[hSide,hSide,hSide,hSide,hFace,hSide]); head.position.set(0,1.02,0.74); head.castShadow=true;
+  [[-0.26,-0.38],[0.26,-0.38],[-0.26,0.38],[0.26,0.38]].forEach(([lx,lz])=>{ const l=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.45,0.22),hSide); l.position.set(lx,0.22,lz); l.castShadow=true; g.add(l); });
+  g.add(body,head); g.position.set(x,y,z); scene.add(g);
+  mobs.push({type:'cow',mesh:g,hp:6,hitT:0,dir:Math.random()*6.28,walkT:0});
 }
 function spawnFireball(x,y,z,vx,vy,vz){
   const m=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.3,0.3),new THREE.MeshBasicMaterial({color:0xff5500}));
@@ -891,7 +943,7 @@ function tryAttack(){
       const p=mob.mesh.position; scene.remove(mob.mesh); mobs.splice(mobs.indexOf(mob),1);
       if(mob.type==='blaze') spawnDrop(B.BLAZE_ROD,p.x,p.y+0.5,p.z,2);
       else if(mob.type==='enderman') spawnDrop(B.ENDER_PEARL,p.x,p.y+0.5,p.z,1);
-      else if(mob.type==='sheep') spawnDrop(B.MEAT,p.x,p.y+0.5,p.z,1);
+      else if(mob.type==='sheep'||mob.type==='cow') spawnDrop(B.MEAT,p.x,p.y+0.5,p.z,1);
     }
     return true;
   }
@@ -1003,7 +1055,6 @@ function loop(now){
   requestAnimationFrame(loop); const dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
   if(!running||player.dead||isLoadingDim) return;
 
-  /* Renderização adaptativa automática baseada no FPS */
   fpsFrames++; fpsTimer+=dt;
   if(fpsTimer>=2.0){
     currentFps=Math.round(fpsFrames/fpsTimer); fpsFrames=0; fpsTimer=0;
@@ -1033,19 +1084,17 @@ function loop(now){
     ambLight.intensity=0.28+day*0.32; sunLight.intensity=day*0.8;
     cloudGroup.position.x=(now*0.002)%80;
     document.getElementById('dimTxt').textContent=`Overworld • ${sunY>=0?'Dia':'Noite'}`;
-    /* Sombras de bloco acompanham o jogador em tempo real */
     sunLight.position.set(player.x+18, player.y+34, player.z+16);
     sunLight.target.position.set(player.x, player.y, player.z);
     sunLight.target.updateMatrixWorld();
 
     mobSpawnT+=dt;
-    if(mobSpawnT>8 && mobs.length<12){
+    if(mobSpawnT>8 && mobs.length<24){
       mobSpawnT=0;
       const mx=player.x+(Math.random()-0.5)*renderDist*CH*1.8, mz=player.z+(Math.random()-0.5)*renderDist*CH*1.8;
       const my=surfaceSpawnY(mx,mz);
-      if(my>0){
-        if(sunY<0){ if(Math.random()<0.25) spawnEnderman(mx,my,mz); else spawnZombie(mx,my,mz); }
-        else spawnSheep(mx,my,mz);
+      if(my>0 && sunY<0){
+        if(Math.random()<0.25) spawnEnderman(mx,my,mz); else spawnZombie(mx,my,mz);
       }
     }
   } else if(currentDim==='nether'){
@@ -1107,8 +1156,9 @@ function loop(now){
     } else if(m.type==='zombie'){
       if(dist>1.2&&dist<24) stepSafe(m.mesh.position.x+(dx/dist)*dt*1.9, m.mesh.position.z+(dz/dist)*dt*1.9);
       if(dist<1.4){ m.atkT+=dt; if(m.atkT>1.1){ m.atkT=0; player.hp-=2; playSfx('hurt'); } }
-    } else if(m.type==='sheep'){
+    } else if(m.type==='sheep'||m.type==='cow'){
       m.walkT+=dt; if(m.walkT>3){ m.walkT=0; m.dir=Math.random()*6.28; }
+      m.mesh.rotation.y=m.dir;
       stepSafe(m.mesh.position.x+Math.sin(m.dir)*dt*0.9, m.mesh.position.z+Math.cos(m.dir)*dt*0.9);
     }
   }
