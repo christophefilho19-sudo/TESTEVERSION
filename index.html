@@ -9,7 +9,7 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;touch-action:none}
 html,body{width:100%;height:100%;overflow:hidden;background:#68b7ff;font-family:monospace;color:#fff}
-canvas{display:block;width:100%;height:100%}
+canvas{display:block;width:100%;height:100%;position:fixed;inset:0;z-index:1}
 .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(12,18,28,.92);z-index:60;gap:12px;padding:16px;text-align:center}
 #deathScreen{background:rgba(145,10,10,.92)!important}
 #loadingScreen{background:#180808;z-index:90}
@@ -29,19 +29,20 @@ canvas{display:block;width:100%;height:100%}
 .swatch{width:24px;height:24px;border-radius:4px;border:2px solid #fff;cursor:pointer}
 .swatch.sel{border-color:#7cfc00;transform:scale(1.15)}
 #skinPreview{width:96px;height:144px;image-rendering:pixelated;border:2px solid #555;border-radius:6px;background:rgba(255,255,255,.08)}
-#crosshair{position:fixed;top:50%;left:50%;width:16px;height:16px;margin:-8px 0 0 -8px;pointer-events:none;z-index:10}
+#crosshair{position:fixed;top:50%;left:50%;width:16px;height:16px;margin:-8px 0 0 -8px;pointer-events:none;z-index:14}
 #crosshair:before,#crosshair:after{content:'';position:absolute;background:rgba(255,255,255,.85)}
 #crosshair:before{left:7px;top:0;width:2px;height:16px}
 #crosshair:after{top:7px;left:0;width:16px;height:2px}
+#touchLook{position:fixed;inset:0;z-index:6;pointer-events:auto}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:12}
-#topLeft{position:fixed;top:8px;left:8px;display:flex;flex-direction:column;gap:4px;font-size:11px;background:rgba(0,0,0,.5);padding:5px 8px;border-radius:4px}
+#topLeft{position:fixed;top:8px;left:8px;display:flex;flex-direction:column;gap:4px;font-size:11px;background:rgba(0,0,0,.5);padding:5px 8px;border-radius:4px;pointer-events:none}
 #topRight{position:fixed;top:8px;right:8px;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto;max-width:65vw}
 #pcTutorial{position:fixed;top:8px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.35);padding:5px 10px;border-radius:5px;font-size:11px;text-align:center;pointer-events:none}
 #toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.85);border:2px solid #7cfc00;padding:7px 14px;border-radius:5px;font-size:12px;font-weight:bold;z-index:55;pointer-events:none;text-align:center;max-width:90vw}
 #portalTint{position:fixed;inset:0;background:radial-gradient(circle,rgba(140,44,255,.15),rgba(75,0,130,.72));pointer-events:none;z-index:15}
 #farChat{position:fixed;top:38px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.58);border:1px solid rgba(255,255,255,.25);color:#fff;padding:3px 9px;border-radius:4px;font-size:11px;z-index:20;pointer-events:none;max-width:85vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #farChat b{color:#7cfc00}
-#bars{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center}
+#bars{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;pointer-events:none}
 .bar{width:110px;height:12px;background:rgba(0,0,0,.6);border:2px solid #222;border-radius:3px;overflow:hidden}
 .bar-fill{height:100%;transition:width .15s}
 #hpFill{background:#e74c3c;width:100%}
@@ -93,11 +94,9 @@ canvas{display:block;width:100%;height:100%}
 .item-btn{background:#8b8b8b;border-top:2px solid #fff;border-left:2px solid #fff;border-right:2px solid #373737;border-bottom:2px solid #373737;color:#111;padding:4px 6px;font-size:10px;font-weight:bold;display:flex;align-items:center;gap:4px;font-family:monospace;cursor:pointer}
 .item-btn:hover{background:#a5a5a5}
 .item-btn img{width:16px;height:16px;image-rendering:pixelated}
-#touchLook{position:fixed;inset:0;z-index:5}
 #errBox{position:fixed;bottom:4px;left:4px;background:rgba(160,0,0,.92);color:#fff;padding:6px 10px;border-radius:4px;font-size:11px;z-index:70;max-width:92vw}
 </style>
 </head>
-<body>
   <div id="touchLook"></div>
 <div id="portalTint" class="hidden"></div>
 <div id="toast" class="hidden"></div>
@@ -386,7 +385,7 @@ const slotFor=(b,f)=>{
 };
 
 const CH=16, MAX_Y=48, NETHER_HALF=128;
-let renderDist=3, fpsFrames=0, fpsTimer=0;
+let renderDist=3;
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0x6bb8ff);
 const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,0.1,320); scene.add(camera);
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
@@ -646,7 +645,7 @@ function makeMobMesh(type){
 }
 function spawnMob(type,x,y,z,hp=10){
   const mesh=makeMobMesh(type); mesh.position.set(x,y,z); scene.add(mesh);
-  mobs.push({type,mesh,hp,t:Math.random()*5,vx:0,vz:0,dim:currentDim});
+  mobs.push({type,mesh,hp,t:Math.random()*5,vx:0,vz:0,dim:currentDim,targetPos:null});
 }
 const spawnSheep=(x,y,z)=>spawnMob('sheep',x,y,z,8);
 const spawnCow=(x,y,z)=>spawnMob('cow',x,y,z,10);
@@ -679,6 +678,7 @@ function switchDimension(targetDim){
       sunSprite.visible=moonSprite.visible=stars.visible=true;
       player.x=overSavedPos.x; player.y=overSavedPos.y; player.z=overSavedPos.z;
     }
+    player.vy=0;
     updateChunks(player.x,player.z);
     if(isHost||!isMulti){
       if(currentDim==='nether'){ spawnBlaze(6,14,6); spawnBlaze(-6,14,-6); }
@@ -741,7 +741,7 @@ function handleNetData(d){
   } else if(d.t==='chat'){
     addChatMsg(d.n,d.msg);
   } else if(d.t==='tp' && d.to===PLAYER_NICK){
-    player.x=d.x; player.y=d.y; player.z=d.z; showToast('Teleportado pelo HOST!');
+    player.x=d.x; player.y=d.y; player.z=d.z; player.vy=0; showToast('Teleportado pelo HOST!');
   } else if(d.t==='mobSync'){
     if(isHost||(d.dim&&d.dim!==currentDim)) return;
     while(mobs.length>d.list.length){ const m=mobs.pop(); scene.remove(m.mesh); }
@@ -778,6 +778,7 @@ function connectMulti(code,hostFlag){
 }
 function setBlock(x,y,z,b){ setBlockLocal(x,y,z,b,true); if(isMulti) sendNet({t:'blk',dim:currentDim,x,y,z,b}); }
 
+// Hitbox do jogador restrita à caixa torácica (tronco: 0.48 x 0.26 x 0.68)
 const TORSO_W=0.24, TORSO_D=0.13;
 function blockedAt(x,y,z){ return isSolid(getBlock(Math.floor(x),Math.floor(y),Math.floor(z))); }
 function collidesPlayer(x,y,z){
@@ -841,6 +842,7 @@ function drawSteveOnCanvas(id){
 }
 function openInvModal(mode='2x2'){
   craftingMode=mode;
+  isHoldingBreak=false;
   document.getElementById('chatPanel').classList.add('hidden');
   document.getElementById('tpPanel').classList.add('hidden');
   document.getElementById('recipeDrawer').classList.toggle('hidden',mode==='2x2');
@@ -961,12 +963,13 @@ function doPlace(){
 const keys={};
 addEventListener('keydown',e=>{
   keys[e.code]=true;
-  if(e.code==='KeyE' && document.getElementById('hud').classList.contains('hidden')===false && document.getElementById('chatPanel').classList.contains('hidden')){
+  if(e.code==='KeyE' && !document.getElementById('hud').classList.contains('hidden') && document.getElementById('chatPanel').classList.contains('hidden')){
     const p=document.getElementById('invPanel');
     if(p.classList.contains('hidden')) openInvModal('2x2'); else p.classList.add('hidden');
   }
   if(e.code==='KeyT' && !document.getElementById('hud').classList.contains('hidden')){
     e.preventDefault();
+    isHoldingBreak=false;
     document.getElementById('chatPanel').classList.remove('hidden');
     if(document.pointerLockElement) document.exitPointerLock();
     setTimeout(()=>document.getElementById('chatInput').focus(),50);
@@ -983,31 +986,42 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{ keys[e.code]=false; });
 
 const canvas=renderer.domElement;
-canvas.addEventListener('mousedown',e=>{
-  if(deviceMode!=='pc'||!document.getElementById('invPanel').classList.contains('hidden')||!document.getElementById('chatPanel').classList.contains('hidden')) return;
+let pcDragging=false, pmx=0, pmy=0;
+addEventListener('mousedown',e=>{
+  if(deviceMode!=='pc') return;
+  if(!document.getElementById('invPanel').classList.contains('hidden')||!document.getElementById('chatPanel').classList.contains('hidden')||!document.getElementById('tpPanel').classList.contains('hidden')) return;
+  if(document.getElementById('hud').classList.contains('hidden')) return;
   initAudio();
-  if(document.pointerLockElement!==canvas){ canvas.requestPointerLock(); return; }
+  pcDragging=true; pmx=e.clientX; pmy=e.clientY;
+  if(document.pointerLockElement!==canvas && canvas.requestPointerLock){
+    try{ canvas.requestPointerLock(); }catch(_){}
+  }
   if(e.button===0) isHoldingBreak=true;
   if(e.button===2) doPlace();
 });
-addEventListener('mouseup',e=>{ if(e.button===0) isHoldingBreak=false; });
+addEventListener('mouseup',()=>{ pcDragging=false; isHoldingBreak=false; });
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('mousemove',e=>{
   if(document.pointerLockElement===canvas){
     player.yaw-=e.movementX*0.0022;
     player.pitch=Math.max(-1.45,Math.min(1.45,player.pitch-e.movementY*0.0022));
+  } else if(pcDragging && deviceMode==='pc'){
+    const dx=e.clientX-pmx, dy=e.clientY-pmy;
+    pmx=e.clientX; pmy=e.clientY;
+    player.yaw-=dx*0.0042;
+    player.pitch=Math.max(-1.45,Math.min(1.45,player.pitch-dy*0.0042));
   }
 });
 
 let lookId=null, lx=0, ly=0;
 const touchLook=document.getElementById('touchLook');
 touchLook.addEventListener('touchstart',e=>{
-  if(deviceMode!=='mobile') return;
+  if(deviceMode!=='mobile'||lookId!==null) return;
   initAudio();
   const t=e.changedTouches[0]; lookId=t.identifier; lx=t.clientX; ly=t.clientY;
 },{passive:true});
 touchLook.addEventListener('touchmove',e=>{
-  if(deviceMode!=='mobile') return;
+  if(deviceMode!=='mobile'||lookId===null) return;
   for(const t of e.changedTouches){
     if(t.identifier===lookId){
       player.yaw-=(t.clientX-lx)*0.006;
@@ -1016,7 +1030,11 @@ touchLook.addEventListener('touchmove',e=>{
     }
   }
 },{passive:true});
-touchLook.addEventListener('touchend',e=>{ for(const t of e.changedTouches) if(t.identifier===lookId) lookId=null; });
+const endTouchLook=e=>{
+  for(const t of e.changedTouches) if(t.identifier===lookId) lookId=null;
+};
+touchLook.addEventListener('touchend',endTouchLook);
+touchLook.addEventListener('touchcancel',endTouchLook);
 
 const dpadState={f:0,b:0,l:0,r:0};
 document.querySelectorAll('#dpad .cbtn').forEach(btn=>{
@@ -1048,7 +1066,7 @@ document.getElementById('btnF5').onclick=()=>{ player.thirdPerson=!player.thirdP
 document.getElementById('btnInv').onclick=()=>openInvModal('2x2');
 document.getElementById('closeInv').onclick=()=>document.getElementById('invPanel').classList.add('hidden');
 document.getElementById('btnRecipeBook').onclick=()=>document.getElementById('recipeDrawer').classList.toggle('hidden');
-document.getElementById('btnChat').onclick=()=>document.getElementById('chatPanel').classList.remove('hidden');
+document.getElementById('btnChat').onclick=()=>{ isHoldingBreak=false; document.getElementById('chatPanel').classList.remove('hidden'); };
 document.getElementById('closeChat').onclick=()=>document.getElementById('chatPanel').classList.add('hidden');
 document.getElementById('chatForm').onsubmit=e=>{
   e.preventDefault();
@@ -1058,6 +1076,7 @@ document.getElementById('chatForm').onsubmit=e=>{
   inp.value='';
 };
 document.getElementById('btnTp').onclick=()=>{
+  isHoldingBreak=false;
   const list=document.getElementById('tpList'); list.innerHTML='';
   remotePlayers.forEach((rp,nick)=>{
     const r=document.createElement('div'); r.className='tp-row';
@@ -1070,12 +1089,16 @@ document.getElementById('btnTp').onclick=()=>{
 };
 document.getElementById('closeTp').onclick=()=>document.getElementById('tpPanel').classList.add('hidden');
 document.getElementById('btnRespawn').onclick=()=>{
-  player.hp=20; player.food=20; player.dead=false;
-  player.x=0.5; player.y=heightAt(0,0)+2; player.z=0.5; player.vy=0;
+  player.hp=20; player.food=20; player.dead=false; player.vy=0;
   document.getElementById('deathScreen').classList.add('hidden');
+  if(currentDim!=='overworld'){
+    switchDimension('overworld');
+    setTimeout(()=>{ player.x=0.5; player.y=heightAt(0,0)+2.2; player.z=0.5; },700);
+  } else {
+    player.x=0.5; player.y=heightAt(0,0)+2.2; player.z=0.5;
+  }
 };
 
-// Menus iniciais
 document.getElementById('btnNickOk').onclick=()=>{
   const v=document.getElementById('nickInput').value.trim().replace(/[^a-zA-Z0-9]/g,'').slice(0,8);
   if(v.length<2){ document.getElementById('nickErr').textContent='Digite ao menos 2 letras/números.'; return; }
@@ -1156,7 +1179,16 @@ function startGame(){
 function loop(now){
   requestAnimationFrame(loop);
   const dt=Math.min(0.05,(now-last)/1000); last=now;
-  if(isLoadingDim||player.dead){ renderer.render(scene,camera); return; }
+  if(isLoadingDim){ renderer.render(scene,camera); return; }
+
+  if(player.y<-5 && !player.dead){
+    player.hp=0; player.dead=true; isHoldingBreak=false; crackMesh.visible=false;
+    document.getElementById('hpFill').style.width='0%';
+    document.getElementById('deathScreen').classList.remove('hidden');
+    if(document.pointerLockElement) document.exitPointerLock();
+    renderer.render(scene,camera); return;
+  }
+  if(player.dead){ renderer.render(scene,camera); return; }
 
   const spd=player.flying?10:4.6;
   const fwd=(keys.KeyW||dpadState.f?1:0)-(keys.KeyS||dpadState.b?1:0);
@@ -1175,13 +1207,12 @@ function loop(now){
     player.vy-=20*dt;
     const ny=player.y+player.vy*dt;
     if(collidesPlayer(player.x,ny,player.z)){
-      if(player.vy<0){ player.onGround=true; }
+      if(player.vy<0) player.onGround=true;
       player.vy=0;
     } else { player.y=ny; player.onGround=false; }
     if(keys.Space&&player.onGround){ player.vy=7.4; player.onGround=false; }
   }
 
-  // Checar portais
   const feetB=getBlock(Math.floor(player.x),Math.floor(player.y-0.5),Math.floor(player.z));
   if(feetB===B.PORTAL){
     portalTimer+=dt; document.getElementById('portalTint').classList.remove('hidden');
@@ -1191,7 +1222,6 @@ function loop(now){
     if(portalTimer>1.2) switchDimension(currentDim==='end'?'overworld':'end');
   } else { portalTimer=0; document.getElementById('portalTint').classList.add('hidden'); }
 
-  // Rachadura de mineração
   if(isHoldingBreak){
     const h=targetBlock();
     if(h&&h.b!==B.BEDROCK){
@@ -1205,7 +1235,6 @@ function loop(now){
     } else { miningProg=0; crackMesh.visible=false; }
   } else { miningProg=0; crackMesh.visible=false; }
 
-  // Atualizar câmera
   camera.rotation.order='YXZ';
   camera.rotation.y=player.yaw; camera.rotation.x=player.pitch;
   if(player.thirdPerson){
@@ -1214,19 +1243,16 @@ function loop(now){
     camera.position.set(player.x, player.y+0.62, player.z);
   }
 
-  // Atualizar chunks e sol
   sunLight.position.set(player.x+24,player.y+42,player.z+16);
   sunLight.target.position.set(player.x,player.y,player.z);
   updateChunks(player.x,player.z);
 
-  // Suavizar jogadores remotos
   remotePlayers.forEach(rp=>{
     rp.mesh.visible=(rp.dim===currentDim);
     rp.mesh.position.lerp(new THREE.Vector3(rp.tx,rp.ty-0.9,rp.tz),0.28);
     rp.mesh.rotation.y=rp.yaw;
   });
 
-  // Atualizar mobs (HOST controla IA; clientes interpolam)
   mobs.forEach(m=>{
     if(isHost||!isMulti){
       m.t+=dt;
@@ -1243,7 +1269,6 @@ function loop(now){
     }
   });
 
-  // Rede
   netT+=dt;
   if(isMulti&&netT>=0.12){
     netT=0;
@@ -1273,3 +1298,4 @@ addEventListener('resize',()=>{
 </script>
 </body>
 </html>
+<body>
