@@ -401,14 +401,13 @@ function isCave(x,y,z){
   return n>0.92;
 }
 
-// Bolsões subterrâneos com um pouco de lava e no máximo 16 obsidians por buraco
 const pocketCache=new Map();
 function getUndergroundPocket(px,pz){
   const k=`${px},${pz}`;
   if(pocketCache.has(k)) return pocketCache.get(k);
   const r=hash2(px*19+71, pz*23-47);
   if(r<0.86){ pocketCache.set(k,null); return null; }
-  const cy=4+Math.floor(hash2(px*5-11, pz*13+29)*8); // y entre 4 e 11
+  const cy=4+Math.floor(hash2(px*5-11, pz*13+29)*8);
   const rx=2, rz=2;
   let obsCount=0;
   const maxObs=16;
@@ -470,11 +469,24 @@ function isFortressStructure(x,y,z){
   return false;
 }
 
+function isSmallNetherLavaRiver(x,y,z){
+  if(Math.hypot(x,z)<9) return false;
+  if(x>=12&&x<=26&&z>=12&&z<=26) return false;
+  const curve=Math.sin((z+WORLD_SEED*0.02)*0.085)*18 + Math.cos((z-WORLD_SEED*0.01)*0.04)*8;
+  const distToRiver=Math.abs(x-curve);
+  const fl=netherFloorAt(x,z);
+  if(distToRiver<=1.35 && fl<=10 && y>=2 && y<=fl){
+    return true;
+  }
+  return false;
+}
+
 function genNetherBlock(x,y,z){
   const k=`${x},${y},${z}`; if(k in netherDeltas) return netherDeltas[k];
   if(Math.abs(x)>=NETHER_BOUND||Math.abs(z)>=NETHER_BOUND) return B.BEDROCK;
   if(y<=0||y>=NETHER_CEIL) return B.BEDROCK;
   if(isFortressStructure(x,y,z)) return B.NETHERBRICK;
+  if(isSmallNetherLavaRiver(x,y,z)) return B.LAVA;
   const fl=netherFloorAt(x,z);
   if(y<=fl) return B.NETHERRACK;
   const ceilArch=Math.sin(x*0.14+WORLD_SEED)*Math.cos(z*0.14);
@@ -842,7 +854,7 @@ function updateModelNick(m,nick){
 
 function safeMobY(x,z){
   x=Math.floor(x); z=Math.floor(z);
-  for(let y=MAX_Y-2;y>=1;y--){
+  for(let y=Math.min(MAX_Y-2, NETHER_CEIL-2); y>=1; y--){
     const b=getBlock(x,y,z);
     if(isSolid(b)) return y+1;
   }
@@ -975,9 +987,10 @@ function spawnBlaze(x,y,z){
 }
 function spawnNetherBlazes(){
   clearBlazes();
-  const pts=[[18,14],[16,18],[22,12],[-12,10],[12,-14],[-18,-16]];
+  const throneY=netherFloorAt(14,14)+5;
+  const pts=[[18.5,16.5],[19.5,17.5],[18.0,18.0],[20.0,16.2]];
   for(const [bx,bz] of pts){
-    spawnBlaze(bx,safeMobY(bx,bz)+0.6,bz);
+    spawnBlaze(bx,throneY,bz);
   }
 }
 
@@ -1256,11 +1269,13 @@ function doBreak(){
     return;
   }
   const hit=targetBlock();
-  if(hit&&hit.b!==B.BEDROCK){
+  if(hit && hit.b!==B.BEDROCK && hit.b!==B.NETHERBRICK){
     if(hit.b===B.DOOR){ removeDoorAt(hit.x,hit.y,hit.z); playSfx('wood'); spawnDrop(B.DOOR,hit.x+0.5,hit.y,hit.z+0.5,1); return; }
     if(hit.b===B.BED){ removeBedAt(hit.x,hit.y,hit.z); playSfx('wood'); addItem(B.BED,1); return; }
-    playSfx(hit.b===B.WOOD||hit.b===B.PLANKS?'wood':hit.b===B.DIRT||hit.b===B.GRASS?'dirt':'stone');
-    setBlock(hit.x,hit.y,hit.z,B.AIR); addItem(hit.b,1);
+    playSfx(hit.b===B.WOOD||hit.b===B.PLANKS?'wood':hit.b===B.DIRT||hit.b===B.GRASS||hit.b===B.NETHERRACK?'dirt':'stone');
+    const brokenType=hit.b;
+    setBlock(hit.x,hit.y,hit.z,B.AIR);
+    addItem(brokenType,1);
     flowWaterAround(hit.x,hit.y,hit.z);
   }
 }
@@ -1274,12 +1289,12 @@ function doPlace(){
   const s=hotbar[selSlot]; if(!s||s.n<=0) return;
   if(s.id===B.BOAT){
     const fx=player.x-Math.sin(player.yaw)*2.5, fz=player.z-Math.cos(player.yaw)*2.5;
-    const id='bt_'+MY_ID+'_'+Date.now().toString(36), by=12.6;
+    const id='bt_'+MY_ID+'_'+Date.now().toString(36), by=currentDim==='nether'?(netherFloorAt(fx,fz)+1.2):12.6;
     spawnBoatLocal(id,fx,by,fz,player.yaw); sendNet({t:'boatAdd',id,x:fx,y:by,z:fz,yaw:player.yaw});
     if(!player.flying){ s.n--; if(s.n<=0) s.id=0; } renderHotbar(); updateHeldVisual(); playSfx('wood'); return;
   }
   if(s.id===B.MEAT){ if(!player.flying){ s.n--; if(s.n<=0) s.id=0; } eatAnim=1.1; player.food=Math.min(20,player.food+6); player.hp=Math.min(20,player.hp+4); renderHotbar(); updateHeldVisual(); playSfx('pop'); return; }
-  if(s.id>=21&&s.id!==B.BED&&s.id!==B.BOAT) return;
+  if(currentDim!=='nether' && s.id>=21 && s.id!==B.BED && s.id!==B.BOAT) return;
   if(hit&&hit.prev){
     hitAnim=1;
     if(s.id===B.TORCH && tryIgnitePortalAround(hit.prev.x,hit.prev.y,hit.prev.z)){
@@ -1557,10 +1572,10 @@ function loop(now){
         r.mesh.rotation.y=-a;
       }
       const dx=player.x-b.mesh.position.x, dz=player.z-b.mesh.position.z, dist=Math.hypot(dx,dz);
-      if(dist>2.2 && dist<18){
-        const nx=b.mesh.position.x+(dx/dist)*dt*1.8, nz=b.mesh.position.z+(dz/dist)*dt*1.8;
-        const ny=safeMobY(nx,nz)+0.55+Math.sin(b.phase)*0.22;
-        if(!isSolid(getBlock(nx,ny+1,nz))) b.mesh.position.set(nx,ny,nz);
+      if(dist>2.0 && dist<16){
+        const nx=b.mesh.position.x+(dx/dist)*dt*1.5, nz=b.mesh.position.z+(dz/dist)*dt*1.5;
+        const ny=safeMobY(nx,nz)+0.35+Math.sin(b.phase)*0.18;
+        if(ny < NETHER_CEIL-2 && !isSolid(getBlock(nx,ny+1,nz))) b.mesh.position.set(nx,ny,nz);
         b.mesh.rotation.y=Math.atan2(dx,dz);
       }
       b.atkCd=Math.max(0,b.atkCd-dt);
