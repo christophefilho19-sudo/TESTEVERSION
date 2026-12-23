@@ -216,7 +216,7 @@ const B = {
   DOOR:15, CRAFT:16, ENDSTONE:17, OBSIDIAN:18, PORTAL:19, MEAT:20,
   WPICK:21, SPICK:22, IPICK:23, WSWORD:24, SSWORD:25, ISWORD:26,
   WAXE:27, SAXE:28, IAXE:29, STICK:30, BED:31, BOAT:32,
-  NETHERRACK:33, NETHERBRICK:34
+  NETHERRACK:33, NETHERBRICK:34, LAVA:35
 };
 
 let PLAYER_NICK='Player';
@@ -247,7 +247,7 @@ function playSfx(type){
   else if(type==='hurt'){ o.type='sawtooth'; o.frequency.setValueAtTime(180,t); o.frequency.exponentialRampToValueAtTime(55,t+0.18); g.gain.setValueAtTime(0.22,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.19); o.start(t); o.stop(t+0.2); }
 }
 
-const ATLAS_SLOTS=34, atlasCanvas=document.createElement('canvas');
+const ATLAS_SLOTS=35, atlasCanvas=document.createElement('canvas');
 atlasCanvas.width=16*ATLAS_SLOTS; atlasCanvas.height=16;
 const actx=atlasCanvas.getContext('2d'), icons={};
 function h1(n){ return Math.abs(Math.sin(n*127.1)*43758.5453%1); }
@@ -306,6 +306,7 @@ drawTile(30,c=>{ c.fillStyle='#58452c'; c.fillRect(0,0,16,16); c.fillStyle='#b89
 drawTile(31,c=>{ c.clearRect(0,0,16,16); for(let i=0;i<11;i++){ c.fillStyle=i%2?'#6b4423':'#8b5a2b'; c.fillRect(2+i,13-i,2,2); } });
 drawTile(32,c=>fillPal(c,['#6e2626','#591d1d','#822f2f','#471515'],32));
 drawTile(33,c=>{ fillPal(c,['#3a161b','#2d1014','#491c22','#210b0e'],33); c.fillStyle='#190709'; for(let y=0;y<16;y+=4) c.fillRect(0,y,16,1); for(let x=0;x<16;x+=8) c.fillRect(x,0,1,16); });
+drawTile(34,c=>fillPal(c,['#e64a19','#ff7043','#ff9800','#d84315'],34));
 icons[B.STICK]=icons[31];
 icons[B.BED]=makeIcon(c=>{ c.clearRect(0,0,16,16); c.fillStyle='#6b4423'; c.fillRect(1,10,14,3); c.fillRect(1,13,2,2); c.fillRect(13,13,2,2); c.fillStyle='#d93226'; c.fillRect(1,7,10,4); c.fillStyle='#f4f4f4'; c.fillRect(11,6,4,4); });
 icons[B.BOAT]=makeIcon(c=>{ c.clearRect(0,0,16,16); c.fillStyle='#6b4423'; c.fillRect(2,8,12,4); c.fillRect(1,6,2,4); c.fillRect(13,6,2,4); c.fillStyle='#9c7040'; c.fillRect(3,7,10,2); c.fillStyle='#4a2f15'; c.fillRect(3,11,10,2); });
@@ -315,6 +316,7 @@ atlasTex.magFilter=atlasTex.minFilter=THREE.NearestFilter; atlasTex.generateMipm
 const solidMat=new THREE.MeshLambertMaterial({map:atlasTex,alphaTest:0.2});
 const glassMat=new THREE.MeshLambertMaterial({map:atlasTex,transparent:true,opacity:0.95,depthWrite:false,side:THREE.DoubleSide});
 const waterMat=new THREE.MeshLambertMaterial({map:atlasTex,transparent:true,opacity:0.62});
+const lavaMat=new THREE.MeshLambertMaterial({map:atlasTex,emissive:new THREE.Color(0xe64a19),emissiveIntensity:0.55});
 const portalMat=new THREE.MeshLambertMaterial({map:atlasTex,transparent:true,opacity:0.78,emissive:new THREE.Color(0x5b129e),emissiveIntensity:0.55,side:THREE.DoubleSide});
 const doorTex=new THREE.TextureLoader().load(icons[15]); doorTex.magFilter=doorTex.minFilter=THREE.NearestFilter;
 const doorMat=new THREE.MeshLambertMaterial({map:doorTex});
@@ -322,7 +324,7 @@ const doorMat=new THREE.MeshLambertMaterial({map:doorTex});
 const slotFor=(b,f)=>{
   if(b===B.GRASS) return f==='top'?0:f==='bot'?2:1;
   if(b===B.WOOD) return (f==='top'||f==='bot')?30:4;
-  return ({[B.DIRT]:2,[B.STONE]:3,[B.LEAVES]:5,[B.PLANKS]:6,[B.COBBLE]:7,[B.SAND]:8,[B.WATER]:9,[B.GLASS]:10,[B.COAL]:11,[B.IRON]:12,[B.BEDROCK]:13,[B.TORCH]:14,[B.DOOR]:15,[B.CRAFT]:16,[B.ENDSTONE]:17,[B.OBSIDIAN]:18,[B.PORTAL]:19,[B.NETHERRACK]:32,[B.NETHERBRICK]:33})[b]??3;
+  return ({[B.DIRT]:2,[B.STONE]:3,[B.LEAVES]:5,[B.PLANKS]:6,[B.COBBLE]:7,[B.SAND]:8,[B.WATER]:9,[B.GLASS]:10,[B.COAL]:11,[B.IRON]:12,[B.BEDROCK]:13,[B.TORCH]:14,[B.DOOR]:15,[B.CRAFT]:16,[B.ENDSTONE]:17,[B.OBSIDIAN]:18,[B.PORTAL]:19,[B.NETHERRACK]:32,[B.NETHERBRICK]:33,[B.LAVA]:34})[b]??3;
 };
 
 const CH=16, MAX_Y=48;
@@ -399,32 +401,70 @@ function isCave(x,y,z){
   return n>0.92;
 }
 
+// Bolsões subterrâneos com um pouco de lava e no máximo 16 obsidians por buraco
+const pocketCache=new Map();
+function getUndergroundPocket(px,pz){
+  const k=`${px},${pz}`;
+  if(pocketCache.has(k)) return pocketCache.get(k);
+  const r=hash2(px*19+71, pz*23-47);
+  if(r<0.86){ pocketCache.set(k,null); return null; }
+  const cy=4+Math.floor(hash2(px*5-11, pz*13+29)*8); // y entre 4 e 11
+  const rx=2, rz=2;
+  let obsCount=0;
+  const maxObs=16;
+  const map=new Map();
+  for(let dx=-rx;dx<=rx;dx++)for(let dz=-rz;dz<=rz;dz++){
+    const dist=Math.hypot(dx,dz);
+    const wx=px+dx, wz=pz+dz;
+    if(dist<=1.35){
+      map.set(`${wx},${cy},${wz}`, B.LAVA);
+      map.set(`${wx},${cy+1},${wz}`, B.AIR);
+    } else if(dist<=2.35 && obsCount<maxObs){
+      map.set(`${wx},${cy},${wz}`, B.OBSIDIAN);
+      obsCount++;
+      if(obsCount<maxObs && Math.abs(dx)<=1 && Math.abs(dz)<=1){
+        map.set(`${wx},${cy-1},${wz}`, B.OBSIDIAN);
+        obsCount++;
+      }
+    }
+  }
+  const res={map};
+  pocketCache.set(k,res);
+  return res;
+}
+function undergroundPocketBlock(x,y,z){
+  if(y<2||y>13) return null;
+  const gx=Math.floor(x/7)*7+3, gz=Math.floor(z/7)*7+3;
+  for(let ox=-7;ox<=7;ox+=7)for(let oz=-7;oz<=7;oz+=7){
+    const pk=getUndergroundPocket(gx+ox, gz+oz);
+    if(pk){
+      const blk=pk.map.get(`${x},${y},${z}`);
+      if(blk!==undefined) return blk;
+    }
+  }
+  return null;
+}
+
 const NETHER_BOUND=80, NETHER_CEIL=42;
 function netherFloorAt(x,z){
   const n=Math.sin((x+WORLD_SEED*0.01)*0.08)*Math.cos((z-WORLD_SEED*0.01)*0.08)*3.5+Math.sin(x*0.2+z*0.15)*1.5;
   return Math.max(6,Math.min(16,Math.floor(11+n)));
 }
 function isFortressStructure(x,y,z){
-  // Estrutura do trono/fortaleza do Nether centrada em (14, y, 14)
   const fx=x-14, fz=z-14;
   if(fx<0||fx>9||fz<0||fz>9) return false;
   const baseY=netherFloorAt(14,14);
   if(y<baseY||y>baseY+8) return false;
-  // Base maciça de tijolo do Nether
   if(y<=baseY+1 && fx>=1 && fx<=8 && fz>=1 && fz<=8) return true;
-  // Escadas laterais subindo para o trono
   if(fx>=1 && fx<=3 && fz>=5 && fz<=8){
     const stepH=baseY+1+(9-fz);
     if(y<=stepH && y>=baseY+1) return true;
   }
-  // Plataforma elevada do trono
   if(y===baseY+4 && fx>=3 && fx<=8 && fz>=1 && fz<=6) return true;
-  // Cercas de tijolo do Nether ao redor
   if(y===baseY+5){
     if((fx===3||fx===8) && fz>=1 && fz<=6) return true;
     if((fz===1||fz===6) && fx>=3 && fx<=8) return true;
-    // Arco/encosto alto no fundo
-    if(fz===1 && fx>=5 && fx<=7 && (y===baseY+5||y===baseY+6)) return true;
+    if(fz===1 && fx>=5 && fx<=7) return true;
   }
   if(y===baseY+6 && fz===1 && fx>=5 && fx<=7) return true;
   return false;
@@ -437,7 +477,6 @@ function genNetherBlock(x,y,z){
   if(isFortressStructure(x,y,z)) return B.NETHERBRICK;
   const fl=netherFloorAt(x,z);
   if(y<=fl) return B.NETHERRACK;
-  // Alguns pilares/formações de netherrack no teto baixo
   const ceilArch=Math.sin(x*0.14+WORLD_SEED)*Math.cos(z*0.14);
   if(y>=NETHER_CEIL-3 && ceilArch>0.55) return B.NETHERRACK;
   return B.AIR;
@@ -459,6 +498,10 @@ function genBlock(x,y,z){
       if(dy===6&&dx===0&&dz===0) return B.LEAVES;
     }
     return B.AIR;
+  }
+  if(y<h-2){
+    const pkBlk=undergroundPocketBlock(x,y,z);
+    if(pkBlk!==null) return pkBlk;
   }
   if(y<h-1 && isCave(x,y,z)) return B.AIR;
   if(y===h) return h<=12?B.SAND:B.GRASS;
@@ -511,8 +554,8 @@ function flowWaterAround(x,y,z){
   }
 }
 
-const isTransparent=b=>b===B.AIR||b===B.WATER||b===B.GLASS||b===B.TORCH||b===B.PORTAL||b===B.DOOR||b===B.BED;
-const isSolid=b=>b!==B.AIR&&b!==B.WATER&&b!==B.TORCH&&b!==B.PORTAL&&b!==B.DOOR&&b!==B.BED;
+const isTransparent=b=>b===B.AIR||b===B.WATER||b===B.LAVA||b===B.GLASS||b===B.TORCH||b===B.PORTAL||b===B.DOOR||b===B.BED;
+const isSolid=b=>b!==B.AIR&&b!==B.WATER&&b!==B.LAVA&&b!==B.TORCH&&b!==B.PORTAL&&b!==B.DOOR&&b!==B.BED;
 const FACES=[
   {d:[0,1,0],t:'top',c:[[0,1,1],[1,1,1],[1,1,0],[0,1,0]]},
   {d:[0,-1,0],t:'bot',c:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]]},
@@ -528,8 +571,8 @@ function pushFace(pos,uv,idx,x,y,z,f,b){
 }
 function buildChunkMesh(cx,cz,isFar=false){
   const c=chunks.get(`${cx},${cz}`); if(!c) return; c.isFar=isFar;
-  ['mesh','gMesh','wMesh','pMesh'].forEach(m=>{ if(c[m]){ scene.remove(c[m]); c[m].geometry.dispose(); c[m]=null; } });
-  const pos=[],uv=[],idx=[],gpos=[],guv=[],gidx=[],wpos=[],wuv=[],widx=[],ppos=[],puv=[],pidx=[];
+  ['mesh','gMesh','wMesh','lMesh','pMesh'].forEach(m=>{ if(c[m]){ scene.remove(c[m]); c[m].geometry.dispose(); c[m]=null; } });
+  const pos=[],uv=[],idx=[],gpos=[],guv=[],gidx=[],wpos=[],wuv=[],widx=[],lpos=[],luv=[],lidx=[],ppos=[],puv=[],pidx=[];
   const yStart=isFar?8:0;
   for(let lx=0;lx<CH;lx++)for(let lz=0;lz<CH;lz++)for(let y=yStart;y<MAX_Y;y++){
     const b=c.data[lx+lz*CH+y*CH*CH]; if(b===B.AIR||b===B.DOOR||b===B.BED) continue;
@@ -538,6 +581,7 @@ function buildChunkMesh(cx,cz,isFar=false){
     for(const f of FACES){
       const nb=getBlock(wx+f.d[0],y+f.d[1],wz+f.d[2]);
       if(b===B.WATER){ if(nb===B.AIR) pushFace(wpos,wuv,widx,wx,y,wz,f,b); }
+      else if(b===B.LAVA){ if(nb===B.AIR) pushFace(lpos,luv,lidx,wx,y,wz,f,b); }
       else if(b===B.PORTAL){ if(nb!==B.PORTAL) pushFace(ppos,puv,pidx,wx,y,wz,f,b); }
       else if(b===B.GLASS){ if(nb!==B.GLASS&&(isTransparent(nb)||nb===B.LEAVES)) pushFace(gpos,guv,gidx,wx,y,wz,f,b); }
       else if(isTransparent(nb)) pushFace(pos,uv,idx,wx,y,wz,f,b);
@@ -556,6 +600,7 @@ function buildChunkMesh(cx,cz,isFar=false){
   c.mesh=makeM(pos,uv,idx,solidMat,!isFar,true);
   if(!isFar) c.gMesh=makeM(gpos,guv,gidx,glassMat,false,false);
   c.wMesh=makeM(wpos,wuv,widx,waterMat,false,true);
+  c.lMesh=makeM(lpos,luv,lidx,lavaMat,false,false);
   c.pMesh=makeM(ppos,puv,pidx,portalMat,false,false);
 }
 function updateChunks(px,pz){
@@ -565,17 +610,17 @@ function updateChunks(px,pz){
     if(!chunks.has(k)){
       const data=new Uint8Array(CH*CH*MAX_Y);
       for(let lx=0;lx<CH;lx++)for(let lz=0;lz<CH;lz++)for(let y=0;y<MAX_Y;y++) data[lx+lz*CH+y*CH*CH]=genBlock((pcx+dx)*CH+lx,y,(pcz+dz)*CH+lz);
-      chunks.set(k,{data,mesh:null,gMesh:null,wMesh:null,pMesh:null,isFar}); buildChunkMesh(pcx+dx,pcz+dz,isFar);
+      chunks.set(k,{data,mesh:null,gMesh:null,wMesh:null,lMesh:null,pMesh:null,isFar}); buildChunkMesh(pcx+dx,pcz+dz,isFar);
     } else { const c=chunks.get(k); if(c.isFar!==isFar) buildChunkMesh(pcx+dx,pcz+dz,isFar); }
   }
   for(const [k,c] of chunks){
     const [cx,cz]=k.split(',').map(Number);
-    if(Math.abs(cx-pcx)>renderDist+1||Math.abs(cz-pcz)>renderDist+1){ ['mesh','gMesh','wMesh','pMesh'].forEach(m=>{ if(c[m]){ scene.remove(c[m]); c[m].geometry.dispose(); } }); chunks.delete(k); }
+    if(Math.abs(cx-pcx)>renderDist+1||Math.abs(cz-pcz)>renderDist+1){ ['mesh','gMesh','wMesh','lMesh','pMesh'].forEach(m=>{ if(c[m]){ scene.remove(c[m]); c[m].geometry.dispose(); } }); chunks.delete(k); }
   }
 }
 
 function clearAllChunks(){
-  for(const c of chunks.values()) ['mesh','gMesh','wMesh','pMesh'].forEach(m=>{ if(c[m]){ scene.remove(c[m]); c[m].geometry.dispose(); } });
+  for(const c of chunks.values()) ['mesh','gMesh','wMesh','lMesh','pMesh'].forEach(m=>{ if(c[m]){ scene.remove(c[m]); c[m].geometry.dispose(); } });
   chunks.clear();
 }
 
@@ -596,7 +641,6 @@ function addTorchLight(x,y,z){
 }
 function removeTorchLight(x,y,z){ const k=`${x},${y},${z}`, g=torchLights.get(k); if(g){ scene.remove(g); torchLights.delete(k); } }
 
-// --- MECÂNICA DO PORTAL DO NETHER (CRESCIMENTO DOS ROXOS + TRANSIÇÃO DE 2s) ---
 const activePortalGrows=[];
 function growPortalInterior(coordsList, broadcast=true){
   if(!Array.isArray(coordsList) || !coordsList.length) return;
@@ -609,7 +653,6 @@ function growPortalInterior(coordsList, broadcast=true){
 
 function tryIgnitePortalAround(x,y,z){
   x=Math.floor(x); y=Math.floor(y); z=Math.floor(z);
-  // Procura um quadro de obsidiana (largura 4 ou 5, altura 5) no plano X ou Z
   const orientations=['x','z'];
   for(const ori of orientations){
     for(let dx=-4;dx<=1;dx++)for(let dz=-4;dz<=1;dz++)for(let dy=-4;dy<=1;dy++){
@@ -655,11 +698,10 @@ function ensureNetherReturnPortal(nx,ny,nz){
   updateChunks(px,pz);
 }
 
-let portalStandTime=0, netherLoading=false, netherLoadTimer=0;
+let portalStandTime=0, netherLoading=false;
 function startDimensionTransition(targetDim){
   if(netherLoading) return;
   netherLoading=true;
-  netherLoadTimer=1.35;
   document.getElementById('netherLoadingText').textContent = targetDim==='nether'
     ? 'Carregando Nether... Por favor, aguarde.'
     : 'Retornando ao Overworld... Por favor, aguarde.';
@@ -911,7 +953,6 @@ function respawnOverworldMobs(){
   }
 }
 
-// --- BLAZES (APENAS NO NETHER) ---
 const blazes=[];
 function clearBlazes(){ for(const b of blazes) scene.remove(b.mesh); blazes.length=0; }
 function spawnBlaze(x,y,z){
@@ -934,7 +975,6 @@ function spawnBlaze(x,y,z){
 }
 function spawnNetherBlazes(){
   clearBlazes();
-  // Spawna perto da estrutura/trono e ao redor no Nether
   const pts=[[18,14],[16,18],[22,12],[-12,10],[12,-14],[-18,-16]];
   for(const [bx,bz] of pts){
     spawnBlaze(bx,safeMobY(bx,bz)+0.6,bz);
@@ -1165,7 +1205,7 @@ function targetBlock(){
   const dir=raycaster.ray.direction, o=raycaster.ray.origin; let prev=null;
   for(let t=0.45;t<5.5;t+=0.12){
     const x=Math.floor(o.x+dir.x*t), y=Math.floor(o.y+dir.y*t), z=Math.floor(o.z+dir.z*t), b=getBlock(x,y,z);
-    if(b!==B.AIR&&b!==B.WATER) return {x,y,z,b,prev}; prev={x,y,z};
+    if(b!==B.AIR&&b!==B.WATER&&b!==B.LAVA) return {x,y,z,b,prev}; prev={x,y,z};
   }
   return null;
 }
@@ -1201,7 +1241,6 @@ function doBreak(){
       }
     }
   }
-  // Atacar Blazes no Nether
   if(currentDim==='nether'){
     const bl=blazes.find(b=>canSeeTarget(b.mesh.position.x,b.mesh.position.y+1.0,b.mesh.position.z));
     if(bl){
@@ -1243,7 +1282,6 @@ function doPlace(){
   if(s.id>=21&&s.id!==B.BED&&s.id!==B.BOAT) return;
   if(hit&&hit.prev){
     hitAnim=1;
-    // Se colocar tocha ao lado/dentro de um quadro de obsidiana, tenta acender o portal do Nether
     if(s.id===B.TORCH && tryIgnitePortalAround(hit.prev.x,hit.prev.y,hit.prev.z)){
       if(!player.flying){ s.n--; if(s.n<=0) s.id=0; } renderHotbar(); updateHeldVisual(); return;
     }
@@ -1381,7 +1419,6 @@ function loop(now){
   requestAnimationFrame(loop); const dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
   if(!running||player.dead) return;
 
-  // Crescimento gradual dos blocos roxos dentro do portal
   for(let i=activePortalGrows.length-1;i>=0;i--){
     const pg=activePortalGrows[i]; pg.elapsed+=dt;
     let remaining=0;
@@ -1394,7 +1431,6 @@ function loop(now){
     if(remaining===0) activePortalGrows.splice(i,1);
   }
 
-  // Otimização de renderização exclusiva do Nether baseada em desempenho (FPS)
   fpsFrames++; fpsTimer+=dt;
   if(fpsTimer>=2.2){
     const fps=fpsFrames/fpsTimer;
@@ -1466,7 +1502,6 @@ function loop(now){
     }
   }
 
-  // Checar se o jogador está dentro do bloco roxo do portal por 2 segundos
   const inPortalBlk = getBlock(player.x,player.y-0.6,player.z)===B.PORTAL || getBlock(player.x,player.y,player.z)===B.PORTAL;
   if(inPortalBlk && !netherLoading){
     portalStandTime+=dt;
@@ -1509,7 +1544,6 @@ function loop(now){
     if(!isSolid(getBlock(tx,m.mesh.position.y+0.5,tz))){ m.mesh.position.set(tx,safeMobY(tx,tz),tz); m.mesh.rotation.y=m.dir; }
   }
 
-  // Atualizar Blazes apenas no Nether
   if(currentDim==='nether'){
     for(let i=blazes.length-1;i>=0;i--){
       const b=blazes[i];
